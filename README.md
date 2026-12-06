@@ -26,13 +26,15 @@ Then open http://localhost:8000.
 `.github/workflows/pages.yml` publishes `site/` on every push to `main`.
 In the repository: **Settings → Pages → Source: GitHub Actions**.
 
-## Adding movies
-1. Add a folder to the Drive folder like the others (video, `movie.nfo`, optional `.he.srt`).
-2. Add an entry for it to `scripts/library.json` with the Drive file IDs
-   (`folderId`, `video`, `videoSize`, `nfo`, `subHe`, and optionally `posterId` for a poster image in the folder).
-3. Rebuild the catalog:
-   ```bash
-   python3 scripts/build_catalog.py
-   ```
-   Set `TMDB_API_KEY` (a free key from themoviedb.org) to also download real posters and backdrops.
-   Without one, the site draws its own poster cards.
+## Adding movies (no computer needed)
+1. Upload a new folder into the ReeMovies Drive folder, named like the others: `Movie Name (Year)`.
+   Put the video in it, and optionally `movie.nfo`, a `.he.srt` subtitle file and a poster image.
+2. On GitHub: **Actions → Update movies and publish site → Run workflow**.
+   (It also runs by itself once a day.)
+
+One-time setup: add a repository secret **`DRIVE_API_KEY`**
+(**Settings → Secrets and variables → Actions → New repository secret**) holding a Google API key
+with the Google Drive API enabled. Optionally add **`TMDB_API_KEY`** for real posters.
+
+Without `DRIVE_API_KEY`, the movie list comes from `scripts/library.json`, which you can still edit by hand
+and rebuild with `python3 scripts/build_catalog.py`.
