@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ReeMovies</title>
+  <meta name="description" content="Watch the ReeMovies collection.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><rect width='64' height='64' rx='14' fill='%23e8b03a'/><text x='32' y='45' font-size='38' font-family='Georgia,serif' font-weight='700' text-anchor='middle' fill='%23121212'>R</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a href="#/" class="brand"><span class="brand-mark">R</span><span class="brand-name">ReeMovies</span></a>
+    <div class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4.2-4.2"/></svg>
+      <input id="search" type="search" placeholder="Search movies, actors, genres…" autocomplete="off" aria-label="Search">
+    </div>
+  </header>
+
+  <main id="app"></main>
+
+  <footer class="footer">
+    <span>ReeMovies · <span id="count"></span></span>
+    <a id="drive-link" target="_blank" rel="noopener">Open the Drive folder</a>
+  </footer>
+
+  <script src="config.js"></script>
+  <script src="data/movies.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
