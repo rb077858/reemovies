@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Build the ReeMovies catalog from the public Google Drive folder.
 
-Reads scripts/library.json (Drive file IDs for each movie folder), then:
+When DRIVE_API_KEY is set, first scans the Drive folder and rewrites
+scripts/library.json (one entry per movie folder). Otherwise uses
+scripts/library.json as it is. Then, for each movie:
   * downloads each movie.nfo and parses title/plot/genres/cast/etc.
   * poster: an image in the Drive folder ("posterId" in library.json), or, when
     TMDB_API_KEY is set, the official TMDB API (via the tmdb id in the nfo)
@@ -15,6 +17,7 @@ import os
 import pathlib
 import re
 import sys
+import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -22,6 +25,59 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 UA = {"User-Agent": "ReeMovies-catalog-builder"}
 TMDB_KEY = os.environ.get("TMDB_API_KEY", "")
+DRIVE_KEY = os.environ.get("DRIVE_API_KEY", "")
+ROOT_FOLDER_ID = "1G5-2_mgt6qcHJK2B3BDJHWSAdtHdalPP"  # the public "ReeMovies" folder
+FOLDER_MIME = "application/vnd.google-apps.folder"
+
+
+def drive_list(parent_id: str) -> list:
+    """All files directly inside a public Drive folder (Drive API v3, API key)."""
+    files, token = [], ""
+    while True:
+        q = urllib.parse.urlencode({
+            "q": f"'{parent_id}' in parents and trashed = false",
+            "fields": "nextPageToken, files(id, name, mimeType, size)",
+            "pageSize": 1000, "key": DRIVE_KEY, **({"pageToken": token} if token else {}),
+        })
+        data = json.loads(fetch(f"https://www.googleapis.com/drive/v3/files?{q}"))
+        files += data.get("files", [])
+        token = data.get("nextPageToken")
+        if not token:
+            return files
+
+
+def scan_drive() -> list:
+    """Build the library from the Drive folder: one entry per movie folder."""
+    library = []
+    for folder in sorted(drive_list(ROOT_FOLDER_ID), key=lambda f: f["name"].lower()):
+        if folder["mimeType"] != FOLDER_MIME:
+            continue
+        files = drive_list(folder["id"])
+        videos = sorted((f for f in files if f["mimeType"].startswith("video/")),
+                        key=lambda f: int(f.get("size", 0)), reverse=True)
+        if not videos:
+            print(f"  ! skipping {folder['name']}: no video file", file=sys.stderr)
+            continue
+        named = lambda pred: next((f["id"] for f in files if pred(f["name"].lower())), None)
+        library.append({
+            "folder": folder["name"],
+            "folderId": folder["id"],
+            "video": videos[0]["id"],
+            "videoSize": int(videos[0].get("size", 0)),
+            "subHe": named(lambda n: n.endswith(".he.srt")) or named(lambda n: n.endswith(".srt")),
+            "nfo": named(lambda n: n.endswith(".nfo")),
+            "posterId": next((f["id"] for f in files if f["mimeType"].startswith("image/")), None),
+        })
+    return library
+
+
+def meta_from_folder_name(name: str) -> dict:
+    """Fallback when a folder has no movie.nfo: "Title (Year)"."""
+    m = re.match(r"^(.*?)\s*\((\d{4})\)\s*$", name)
+    title, year = (m.group(1), int(m.group(2))) if m else (name, None)
+    return {"title": title.replace(" - ", ": "), "year": year, "premiered": "", "mpaa": "",
+            "runtime": None, "tagline": "", "plot": "", "genres": [], "studios": [],
+            "directors": [], "cast": [], "tmdb": None, "imdb": None}
 
 
 def fetch(url: str) -> bytes:
@@ -86,7 +142,13 @@ def slugify(s: str) -> str:
 
 
 def main() -> int:
-    library = json.loads((ROOT / "scripts" / "library.json").read_text())
+    lib_path = ROOT / "scripts" / "library.json"
+    if DRIVE_KEY:
+        library = scan_drive()
+        lib_path.write_text(json.dumps(library, ensure_ascii=False, indent=1) + "\n")
+        print(f"Scanned Drive: {len(library)} movie folders.", file=sys.stderr)
+    else:
+        library = json.loads(lib_path.read_text())
     (SITE / "posters").mkdir(parents=True, exist_ok=True)
     (SITE / "subs").mkdir(parents=True, exist_ok=True)
     (SITE / "data").mkdir(parents=True, exist_ok=True)
@@ -95,7 +157,8 @@ def main() -> int:
     for item in library:
         slug = slugify(item["folder"])
         print(f"- {item['folder']}", file=sys.stderr)
-        meta = parse_nfo(drive_download(item["nfo"]))
+        meta = (parse_nfo(drive_download(item["nfo"])) if item.get("nfo")
+                else meta_from_folder_name(item["folder"]))
 
         poster = backdrop = None
         if item.get("posterId"):  # a poster image stored in the movie's Drive folder
@@ -125,7 +188,7 @@ def main() -> int:
             "folder": item["folder"],
             "folderId": item["folderId"],
             "videoId": item["video"],
-            "sizeGB": round(item["videoSize"] / 1e9, 2),
+            "sizeGB": round(item.get("videoSize", 0) / 1e9, 2),
             "subtitleHe": subs,
             "subtitleHeDriveId": item.get("subHe"),
             "poster": poster,

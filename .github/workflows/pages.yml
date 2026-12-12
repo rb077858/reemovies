@@ -1,27 +1,55 @@
-name: Deploy site to GitHub Pages
+name: Update movies and publish site
 
+# Runs when you press "Run workflow" on GitHub, once a day, and on every push to main.
+# It scans the ReeMovies Drive folder (needs the DRIVE_API_KEY secret), rebuilds the
+# catalog, saves it to the repository, and publishes site/ to GitHub Pages.
 on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
   push:
     branches: [main]
-  workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  update-and-deploy:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Rebuild movie catalog from Google Drive
+        env:
+          DRIVE_API_KEY: ${{ secrets.DRIVE_API_KEY }}
+          TMDB_API_KEY: ${{ secrets.TMDB_API_KEY }}
+        run: python3 scripts/build_catalog.py
+
+      - name: Save catalog changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A scripts/library.json site/data site/subs site/posters
+          if git diff --cached --quiet; then
+            echo "No catalog changes."
+          else
+            git commit -m "Update movie catalog from Google Drive"
+            git push
+          fi
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
